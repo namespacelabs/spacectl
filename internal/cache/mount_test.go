@@ -137,6 +137,32 @@ func TestMountRequest_EnabledModes(t *testing.T) {
 		require.ElementsMatch(t, []string{"apt", "go"}, modes.Names())
 	})
 
+	t.Run("manual and detected overlap is deduplicated", func(t *testing.T) {
+		req := cache.MountRequest{
+			ManualModes: []string{"go"},
+			DetectModes: []string{"go"},
+		}
+
+		modes, err := req.EnabledModes(t.Context(), mode.Modes{
+			&mode.ModeProviderMock{
+				NameFunc:   func() string { return "go" },
+				DetectFunc: func(ctx context.Context, req mode.DetectRequest) (bool, error) { return true, nil },
+			},
+		})
+		require.NoError(t, err)
+		require.Equal(t, []string{"go"}, modes.Names())
+	})
+
+	t.Run("repeated manual modes are deduplicated", func(t *testing.T) {
+		req := cache.MountRequest{
+			ManualModes: []string{"go", "go"},
+		}
+
+		modes, err := req.EnabledModes(t.Context(), mode.DefaultModes())
+		require.NoError(t, err)
+		require.Equal(t, []string{"go"}, modes.Names())
+	})
+
 	t.Run("empty enabled modes", func(t *testing.T) {
 		req := cache.MountRequest{}
 
