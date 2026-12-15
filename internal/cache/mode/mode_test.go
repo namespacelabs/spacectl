@@ -66,6 +66,45 @@ func TestModes_Filter(t *testing.T) {
 		require.ErrorContains(t, err, "unknown mode: invalid")
 		require.Nil(t, filtered)
 	})
+
+	t.Run("duplicate modes are collapsed", func(t *testing.T) {
+		filtered, err := mode.DefaultModes().Filter([]string{"go", "go"})
+		require.NoError(t, err)
+		require.Len(t, filtered, 1)
+		require.Equal(t, "go", filtered[0].Name())
+	})
+
+	t.Run("duplicates keep first-seen order", func(t *testing.T) {
+		filtered, err := mode.DefaultModes().Filter([]string{"go", "npm", "go"})
+		require.NoError(t, err)
+		require.Len(t, filtered, 2)
+		require.Equal(t, "go", filtered[0].Name())
+		require.Equal(t, "npm", filtered[1].Name())
+	})
+
+	t.Run("unknown mode still errors alongside duplicates", func(t *testing.T) {
+		filtered, err := mode.DefaultModes().Filter([]string{"go", "go", "nope"})
+		require.Error(t, err)
+		require.ErrorContains(t, err, "unknown mode: nope")
+		require.Nil(t, filtered)
+	})
+
+	t.Run("planning filtered duplicates runs each provider once", func(t *testing.T) {
+		provider := &mode.ModeProviderMock{
+			NameFunc: func() string { return "go" },
+			PlanFunc: func(ctx context.Context, req mode.PlanRequest) (mode.PlanResult, error) {
+				return mode.PlanResult{MountPaths: []string{"/cache"}}, nil
+			},
+		}
+
+		filtered, err := mode.Modes{provider}.Filter([]string{"go", "go"})
+		require.NoError(t, err)
+
+		plans, err := filtered.Plan(t.Context(), mode.PlanRequest{})
+		require.NoError(t, err)
+		require.Len(t, plans, 1)
+		require.Len(t, provider.PlanCalls(), 1)
+	})
 }
 
 func TestModes_Detect(t *testing.T) {

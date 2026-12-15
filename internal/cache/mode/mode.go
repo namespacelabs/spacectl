@@ -53,7 +53,8 @@ func (modes Modes) Names() []string {
 	return avail
 }
 
-// Filter reduces modes down to those specified in the from slice.
+// Filter reduces modes down to those specified in the include slice.
+// Duplicate names are collapsed, keeping the first occurrence.
 func (modes Modes) Filter(include []string) (Modes, error) {
 	if len(modes) == 0 {
 		return nil, nil
@@ -65,11 +66,16 @@ func (modes Modes) Filter(include []string) (Modes, error) {
 	}
 
 	filtered := make(Modes, 0, len(include))
+	seen := make(map[string]struct{}, len(include))
 	for _, inc := range include {
 		mode, ok := available[inc]
 		if !ok {
 			return nil, fmt.Errorf("unknown mode: %s", inc)
 		}
+		if _, dup := seen[inc]; dup {
+			continue
+		}
+		seen[inc] = struct{}{}
 		filtered = append(filtered, mode)
 	}
 
